@@ -4,7 +4,7 @@ const mongoose = require("mongoose");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-const MONGO_URI = process.env.MONGO_URI || "mongodb://localhost:27017/vaibhuscafe";
+const MONGO_URI = process.env.MONGO_URI || "mongodb://localhost:27017/Coffee Cafescafe";
 
 // Allow requests from file:// (null origin), localhost, and ALB/EC2 origins
 app.use(cors({
@@ -195,13 +195,13 @@ app.get("/health", (req, res) => {
     return res.status(503).json({
       status: "error",
       database: "disconnected",
-      service: "Vaibhu's Cafe Backend",
+      service: "Coffee Cafe's Cafe Backend",
     });
   }
   res.json({
     status: "ok",
     database: "connected",
-    service: "Vaibhu's Cafe Backend",
+    service: "Coffee Cafe's Cafe Backend",
   });
 });
 
@@ -215,7 +215,7 @@ app.get("/docs", async (req, res) => {
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <title>Vaibhu's Cafe – API Docs</title>
+  <title>Coffee Cafe's Cafe – API Docs</title>
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
     :root{--brown:#5c3d2e;--amber:#d4873a;--cream:#fdf6ec;--light:#fff9f2;--border:#e8d5be;--muted:#9e7b5a}
@@ -244,7 +244,7 @@ app.get("/docs", async (req, res) => {
 </head>
 <body>
 <header>
-  <h1>☕ Vaibhu's Cafe — API Docs</h1>
+  <h1>☕ Coffee Cafe's Cafe — API Docs</h1>
   <p>Base URL: <code style="background:rgba(255,255,255,.15);padding:2px 8px;border-radius:6px">http://localhost:${PORT}</code> &nbsp;·&nbsp; MongoDB Connected</p>
 </header>
 
@@ -324,7 +324,7 @@ app.get("/docs", async (req, res) => {
     <div class="card-body">
       <div>
         <div class="label">Response 200</div>
-        <pre>{ "status": "ok", "database": "connected", "service": "Vaibhu's Cafe Backend" }</pre>
+        <pre>{ "status": "ok", "database": "connected", "service": "Coffee Cafe's Cafe Backend" }</pre>
       </div>
       <div>
         <button class="try-btn" onclick="tryIt(this, '/health', 'GET')">▶ Try it</button>
@@ -369,6 +369,6 @@ app.get("/docs", async (req, res) => {
 // ─── Start ─────────────────────────────────────────────────────────────────────
 connectWithRetry().then(() => {
   app.listen(PORT, () => {
-    console.log(`🍵 Vaibhu's Cafe backend running on http://localhost:${PORT}`);
+    console.log(`🍵 Coffee Cafe's Cafe backend running on http://localhost:${PORT}`);
   });
 });

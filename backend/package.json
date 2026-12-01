@@ -1,7 +1,7 @@
 {
-  "name": "vaibhus-cafe-backend",
+  "name": "Coffee Cafes-cafe-backend",
   "version": "1.0.0",
-  "description": "Backend for Vaibhu's Cafe",
+  "description": "Backend for Coffee Cafe's Cafe",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
