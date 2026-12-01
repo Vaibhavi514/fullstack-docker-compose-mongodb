@@ -1,4 +1,8 @@
-const API_BASE = "http://localhost:5000/api";
+// Use relative /api when served via Nginx (Docker / EC2 / ALB), or localhost:5000 when opened directly
+const API_BASE =
+  window.location.protocol === "file:" || ["3000", "5500", "5501"].includes(window.location.port)
+    ? "http://localhost:5000/api"
+    : "/api";
 
 // ─── State ────────────────────────────────────────────────────────────────────
 let menuData = [];

@@ -1,10 +1,12 @@
 const express = require("express");
 const cors = require("cors");
+const mongoose = require("mongoose");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+const MONGO_URI = process.env.MONGO_URI || "mongodb://localhost:27017/vaibhuscafe";
 
-// Allow requests from file:// (null origin) and any localhost port
+// Allow requests from file:// (null origin), localhost, and ALB/EC2 origins
 app.use(cors({
   origin: (origin, callback) => callback(null, true),
   methods: ["GET", "POST", "OPTIONS"],
@@ -12,8 +14,42 @@ app.use(cors({
 }));
 app.use(express.json());
 
-// ─── Menu Items ────────────────────────────────────────────────────────────────
-const menuItems = [
+// ─── Mongoose Schemas & Models ─────────────────────────────────────────────────
+const menuItemSchema = new mongoose.Schema({
+  id: { type: Number, required: true, unique: true },
+  name: { type: String, required: true },
+  description: { type: String, required: true },
+  price: { type: Number, required: true },
+  category: { type: String, required: true },
+  emoji: { type: String, required: true },
+});
+
+const orderItemSchema = new mongoose.Schema(
+  {
+    id: Number,
+    name: String,
+    price: Number,
+    emoji: String,
+    quantity: Number,
+    subtotal: Number,
+  },
+  { _id: false }
+);
+
+const orderSchema = new mongoose.Schema({
+  orderId: { type: Number, required: true, unique: true },
+  customerName: { type: String, required: true, trim: true },
+  items: { type: [orderItemSchema], required: true },
+  total: { type: Number, required: true },
+  status: { type: String, default: "Received" },
+  placedAt: { type: Date, default: Date.now },
+});
+
+const MenuItem = mongoose.model("MenuItem", menuItemSchema);
+const Order = mongoose.model("Order", orderSchema);
+
+// ─── Initial Menu Seed Data ────────────────────────────────────────────────────
+const defaultMenuItems = [
   {
     id: 1,
     name: "Masala Chai",
@@ -56,69 +92,124 @@ const menuItems = [
   },
 ];
 
-// In-memory orders store (will be replaced by DB later)
-let orders = [];
-let orderIdCounter = 1;
+async function seedMenuIfEmpty() {
+  const count = await MenuItem.countDocuments();
+  if (count === 0) {
+    await MenuItem.insertMany(defaultMenuItems);
+    console.log("🌱 Seeded default menu items into MongoDB");
+  }
+}
+
+async function connectWithRetry() {
+  while (true) {
+    try {
+      await mongoose.connect(MONGO_URI);
+      console.log(`✅ Connected to MongoDB at ${MONGO_URI}`);
+      await seedMenuIfEmpty();
+      break;
+    } catch (err) {
+      console.error("❌ MongoDB connection failed, retrying in 3s...", err.message);
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+  }
+}
 
 // ─── Routes ────────────────────────────────────────────────────────────────────
 
 // GET  /api/menu  → return all menu items
-app.get("/api/menu", (req, res) => {
-  res.json({ success: true, data: menuItems });
+app.get("/api/menu", async (req, res) => {
+  try {
+    const items = await MenuItem.find().sort({ id: 1 }).lean();
+    res.json({ success: true, data: items });
+  } catch (err) {
+    res.status(500).json({ success: false, message: "Failed to load menu." });
+  }
 });
 
 // POST /api/orders  → place a new order
-app.post("/api/orders", (req, res) => {
-  const { customerName, items } = req.body;
+app.post("/api/orders", async (req, res) => {
+  try {
+    const { customerName, items } = req.body;
 
-  if (!customerName || !items || items.length === 0) {
-    return res
-      .status(400)
-      .json({ success: false, message: "Customer name and items are required." });
-  }
-
-  // Validate each item and calculate total
-  let total = 0;
-  const orderItems = [];
-
-  for (const ordered of items) {
-    const menuItem = menuItems.find((m) => m.id === ordered.id);
-    if (!menuItem) {
+    if (!customerName || !customerName.trim() || !Array.isArray(items) || items.length === 0) {
       return res
         .status(400)
-        .json({ success: false, message: `Item with id ${ordered.id} not found.` });
+        .json({ success: false, message: "Customer name and items are required." });
     }
-    const qty = ordered.quantity || 1;
-    total += menuItem.price * qty;
-    orderItems.push({ ...menuItem, quantity: qty, subtotal: menuItem.price * qty });
+
+    const menuItems = await MenuItem.find().lean();
+    let total = 0;
+    const orderItems = [];
+
+    for (const ordered of items) {
+      const menuItem = menuItems.find((m) => m.id === Number(ordered.id));
+      if (!menuItem) {
+        return res
+          .status(400)
+          .json({ success: false, message: `Item with id ${ordered.id} not found.` });
+      }
+      const qty = Math.max(1, parseInt(ordered.quantity, 10) || 1);
+      const subtotal = menuItem.price * qty;
+      total += subtotal;
+      orderItems.push({
+        id: menuItem.id,
+        name: menuItem.name,
+        price: menuItem.price,
+        emoji: menuItem.emoji,
+        quantity: qty,
+        subtotal,
+      });
+    }
+
+    const lastOrder = await Order.findOne().sort({ orderId: -1 }).lean();
+    const nextOrderId = lastOrder ? lastOrder.orderId + 1 : 1;
+
+    const order = await Order.create({
+      orderId: nextOrderId,
+      customerName: customerName.trim(),
+      items: orderItems,
+      total,
+      status: "Received",
+    });
+
+    res.status(201).json({ success: true, message: "Order placed!", data: order });
+  } catch (err) {
+    res.status(500).json({ success: false, message: "Failed to place order." });
   }
-
-  const order = {
-    orderId: orderIdCounter++,
-    customerName,
-    items: orderItems,
-    total,
-    status: "Received",
-    placedAt: new Date().toISOString(),
-  };
-
-  orders.push(order);
-
-  res.status(201).json({ success: true, message: "Order placed!", data: order });
 });
 
-// GET  /api/orders  → list all orders (useful for future admin panel)
-app.get("/api/orders", (req, res) => {
-  res.json({ success: true, data: orders });
+// GET  /api/orders  → list all orders
+app.get("/api/orders", async (req, res) => {
+  try {
+    const orders = await Order.find().sort({ orderId: -1 }).lean();
+    res.json({ success: true, data: orders });
+  } catch (err) {
+    res.status(500).json({ success: false, message: "Failed to load orders." });
+  }
 });
 
-// Health check
+// Health check (checks MongoDB connection too — ideal for ALB health checks)
 app.get("/health", (req, res) => {
-  res.json({ status: "ok", service: "Vaibhu's Cafe Backend" });
+  const dbReady = mongoose.connection.readyState === 1;
+  if (!dbReady) {
+    return res.status(503).json({
+      status: "error",
+      database: "disconnected",
+      service: "Vaibhu's Cafe Backend",
+    });
+  }
+  res.json({
+    status: "ok",
+    database: "connected",
+    service: "Vaibhu's Cafe Backend",
+  });
 });
 
 // ─── API Docs ──────────────────────────────────────────────────────────────────
-app.get("/docs", (req, res) => {
+app.get("/docs", async (req, res) => {
+  const menuCount = mongoose.connection.readyState === 1 ? await MenuItem.countDocuments() : 0;
+  const orderCount = mongoose.connection.readyState === 1 ? await Order.countDocuments() : 0;
+
   res.send(`<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -133,7 +224,7 @@ app.get("/docs", (req, res) => {
     header h1{font-size:1.8rem}
     header p{opacity:.7;margin-top:6px;font-size:.95rem}
     .badge{display:inline-block;padding:3px 10px;border-radius:20px;font-size:.75rem;font-weight:700;margin-right:6px}
-    .get{background:#2e7d32;color:#fff}.post{background:#1565c0;color:#fff}.green{background:#e8f5e9;color:#2e7d32}
+    .get{background:#2e7d32;color:#fff}.post{background:#1565c0;color:#fff}
     main{max-width:860px;margin:36px auto;padding:0 24px;display:flex;flex-direction:column;gap:28px}
     .card{background:var(--light);border:1.5px solid var(--border);border-radius:14px;overflow:hidden;box-shadow:0 4px 20px rgba(92,61,46,.1)}
     .card-header{padding:16px 22px;border-bottom:1.5px solid var(--border);display:flex;align-items:center;gap:12px}
@@ -142,12 +233,10 @@ app.get("/docs", (req, res) => {
     .card-body{padding:20px 22px;display:flex;flex-direction:column;gap:14px}
     .label{font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:6px}
     pre{background:#1e1e1e;color:#d4d4d4;padding:16px 18px;border-radius:10px;font-size:.82rem;overflow-x:auto;line-height:1.6}
-    .chip{display:inline-flex;align-items:center;gap:6px;background:var(--cream);border:1.5px solid var(--border);border-radius:8px;padding:4px 12px;font-size:.82rem}
     .try-btn{padding:8px 18px;border-radius:8px;border:none;background:var(--amber);color:#fff;font-weight:600;font-size:.85rem;cursor:pointer;transition:background .2s}
     .try-btn:hover{background:#c07530}
     .response-box{display:none;margin-top:12px}
     .response-box pre{background:#0d1117;color:#58a6ff}
-    h2{font-size:1rem;color:var(--brown);border-bottom:1.5px solid var(--border);padding-bottom:8px;margin-bottom:4px}
     .info-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
     .info-card{background:var(--cream);border:1.5px solid var(--border);border-radius:10px;padding:14px 16px}
     .info-card .val{font-size:1.3rem;font-weight:700;color:var(--amber);margin-top:4px}
@@ -156,23 +245,20 @@ app.get("/docs", (req, res) => {
 <body>
 <header>
   <h1>☕ Vaibhu's Cafe — API Docs</h1>
-  <p>Base URL: <code style="background:rgba(255,255,255,.15);padding:2px 8px;border-radius:6px">http://localhost:${PORT}</code> &nbsp;·&nbsp; v1.0.0</p>
+  <p>Base URL: <code style="background:rgba(255,255,255,.15);padding:2px 8px;border-radius:6px">http://localhost:${PORT}</code> &nbsp;·&nbsp; MongoDB Connected</p>
 </header>
 
 <main>
-
-  <!-- Info -->
   <div class="card">
     <div class="card-header"><span style="font-size:1.2rem">📋</span><span class="route">Overview</span></div>
     <div class="card-body">
       <div class="info-grid">
-        <div class="info-card"><div class="label">Menu Items</div><div class="val">${menuItems.length}</div></div>
-        <div class="info-card"><div class="label">Total Orders</div><div class="val" id="orderCount">${orders.length}</div></div>
+        <div class="info-card"><div class="label">Menu Items</div><div class="val">${menuCount}</div></div>
+        <div class="info-card"><div class="label">Total Orders</div><div class="val" id="orderCount">${orderCount}</div></div>
       </div>
     </div>
   </div>
 
-  <!-- GET /api/menu -->
   <div class="card">
     <div class="card-header">
       <span class="badge get">GET</span>
@@ -182,7 +268,7 @@ app.get("/docs", (req, res) => {
     <div class="card-body">
       <div>
         <div class="label">Response 200</div>
-        <pre>{ "success": true, "data": [ { "id": 1, "name": "Masala Chai", "price": 60, "emoji": "☕", ... }, ... ] }</pre>
+        <pre>{ "success": true, "data": [ { "id": 1, "name": "Masala Chai", "price": 60, "emoji": "☕" }, ... ] }</pre>
       </div>
       <div>
         <button class="try-btn" onclick="tryIt(this, '/api/menu', 'GET')">▶ Try it</button>
@@ -191,7 +277,6 @@ app.get("/docs", (req, res) => {
     </div>
   </div>
 
-  <!-- POST /api/orders -->
   <div class="card">
     <div class="card-header">
       <span class="badge post">POST</span>
@@ -210,28 +295,12 @@ app.get("/docs", (req, res) => {
 }</pre>
       </div>
       <div>
-        <div class="label">Response 201</div>
-        <pre>{
-  "success": true,
-  "message": "Order placed!",
-  "data": {
-    "orderId": 1,
-    "customerName": "Vaibhav",
-    "items": [...],
-    "total": 270,
-    "status": "Received",
-    "placedAt": "2026-11-27T..."
-  }
-}</pre>
-      </div>
-      <div>
         <button class="try-btn" onclick="tryPost(this)">▶ Try it (sample order)</button>
         <div class="response-box"><div class="label" style="margin-top:0">Live Response</div><pre></pre></div>
       </div>
     </div>
   </div>
 
-  <!-- GET /api/orders -->
   <div class="card">
     <div class="card-header">
       <span class="badge get">GET</span>
@@ -240,17 +309,12 @@ app.get("/docs", (req, res) => {
     </div>
     <div class="card-body">
       <div>
-        <div class="label">Response 200</div>
-        <pre>{ "success": true, "data": [ { "orderId": 1, "customerName": "...", "total": 270, ... } ] }</pre>
-      </div>
-      <div>
         <button class="try-btn" onclick="tryIt(this, '/api/orders', 'GET')">▶ Try it</button>
         <div class="response-box"><div class="label" style="margin-top:0">Live Response</div><pre></pre></div>
       </div>
     </div>
   </div>
 
-  <!-- GET /health -->
   <div class="card">
     <div class="card-header">
       <span class="badge get">GET</span>
@@ -260,7 +324,7 @@ app.get("/docs", (req, res) => {
     <div class="card-body">
       <div>
         <div class="label">Response 200</div>
-        <pre>{ "status": "ok", "service": "Vaibhu's Cafe Backend" }</pre>
+        <pre>{ "status": "ok", "database": "connected", "service": "Vaibhu's Cafe Backend" }</pre>
       </div>
       <div>
         <button class="try-btn" onclick="tryIt(this, '/health', 'GET')">▶ Try it</button>
@@ -268,7 +332,6 @@ app.get("/docs", (req, res) => {
       </div>
     </div>
   </div>
-
 </main>
 
 <script>
@@ -304,6 +367,8 @@ app.get("/docs", (req, res) => {
 });
 
 // ─── Start ─────────────────────────────────────────────────────────────────────
-app.listen(PORT, () => {
-  console.log(`🍵 Vaibhu's Cafe backend running on http://localhost:${PORT}`);
+connectWithRetry().then(() => {
+  app.listen(PORT, () => {
+    console.log(`🍵 Vaibhu's Cafe backend running on http://localhost:${PORT}`);
+  });
 });

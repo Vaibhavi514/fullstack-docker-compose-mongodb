@@ -1,6 +1,6 @@
 # ☕ Vaibhu's Cafe
 
-A simple full-stack café ordering app — built for local dev now, ready for **AWS ECS + Database** later.
+A full-stack café ordering app using **Node.js (Express) + MongoDB + Nginx**, containerized with **Docker Compose** and ready for **AWS EC2 + ALB + Auto Scaling**.
 
 ---
 
@@ -8,11 +8,16 @@ A simple full-stack café ordering app — built for local dev now, ready for **
 
 ```
 resto/
+├── docker-compose.yml     # Runs MongoDB + Backend + Frontend (Nginx)
 ├── backend/
-│   ├── server.js          # Express API
+│   ├── Dockerfile
+│   ├── .dockerignore
+│   ├── server.js          # Express API + Mongoose (MongoDB)
 │   ├── package.json
-│   └── .env.example       # DB config template
+│   └── .env.example
 └── frontend/
+    ├── Dockerfile
+    ├── nginx.conf         # Serves frontend & proxies /api, /health, /docs
     ├── index.html
     ├── style.css
     └── app.js
@@ -30,17 +35,19 @@ resto/
 
 ---
 
-## Running Locally
+## Running with Docker (Recommended — Local & EC2)
 
-### 1. Start the Backend
 ```bash
-cd backend
-npm install
-npm start          # → http://localhost:5000
+docker compose up -d --build
 ```
 
-### 2. Open the Frontend
-Just open `frontend/index.html` in your browser — no build step needed.
+- **Frontend:** `http://localhost` (port 80)
+- **Backend API:** `http://localhost:5000`
+- **API Docs:** `http://localhost/docs` or `http://localhost:5000/docs`
+- **Health Check:** `http://localhost/health`
+- **MongoDB:** `localhost:27017` (persisted in Docker volume `mongo_data`)
+
+All 3 containers use `restart: always`, so they start automatically when the system or EC2 instance reboots.
 
 ---
 
@@ -48,27 +55,8 @@ Just open `frontend/index.html` in your browser — no build step needed.
 
 | Method | Route | Description |
 |--------|-------|-------------|
-| GET | `/api/menu` | Get all menu items |
-| POST | `/api/orders` | Place a new order |
-| GET | `/api/orders` | List all orders |
-| GET | `/health` | Health check |
-
-### POST /api/orders — Request Body
-```json
-{
-  "customerName": "Vaibhav",
-  "items": [
-    { "id": 1, "quantity": 2 },
-    { "id": 3, "quantity": 1 }
-  ]
-}
-```
-
----
-
-## AWS ECS Deployment (Future)
-
-- Dockerize backend (`Dockerfile` → push to ECR → deploy to ECS)
-- Serve frontend via S3 + CloudFront or Nginx container
-- Replace in-memory `orders[]` with MongoDB Atlas / RDS (PostgreSQL/MySQL)
-- Use `.env.example` as a template for ECS Task Definition environment variables
+| GET | `/api/menu` | Get all menu items from MongoDB |
+| POST | `/api/orders` | Place a new order (saved to MongoDB) |
+| GET | `/api/orders` | List all placed orders |
+| GET | `/health` | Health check (verifies MongoDB connection) |
+| GET | `/docs` | Interactive API documentation |
