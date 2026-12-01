@@ -4,7 +4,7 @@ const mongoose = require("mongoose");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-const MONGO_URI = process.env.MONGO_URI || "mongodb://localhost:27017/Coffee Cafescafe";
+const MONGO_URI = process.env.MONGO_URI || "mongodb://localhost:27017/coffeecafe";
 
 // Allow requests from file:// (null origin), localhost, and ALB/EC2 origins
 app.use(cors({
