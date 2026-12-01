@@ -244,7 +244,7 @@ app.get("/docs", async (req, res) => {
 </head>
 <body>
 <header>
-  <h1>☕ Coffee Cafe's Cafe — API Docs</h1>
+  <h1>☕ Coffee Cafe — API Docs</h1>
   <p>Base URL: <code style="background:rgba(255,255,255,.15);padding:2px 8px;border-radius:6px">http://localhost:${PORT}</code> &nbsp;·&nbsp; MongoDB Connected</p>
 </header>
 

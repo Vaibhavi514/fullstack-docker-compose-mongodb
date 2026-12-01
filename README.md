@@ -1,4 +1,4 @@
-# ☕ Coffee Cafe's Cafe
+# ☕ Coffee Cafe
 
 A full-stack café ordering app using **Node.js (Express) + MongoDB + Nginx**, containerized with **Docker Compose** and ready for **AWS EC2 + ALB + Auto Scaling**.
 
