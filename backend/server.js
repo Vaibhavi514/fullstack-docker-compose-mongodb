@@ -195,13 +195,13 @@ app.get("/health", (req, res) => {
     return res.status(503).json({
       status: "error",
       database: "disconnected",
-      service: "Coffee Cafe's Cafe Backend",
+      service: "Coffee Cafe Backend",
     });
   }
   res.json({
     status: "ok",
     database: "connected",
-    service: "Coffee Cafe's Cafe Backend",
+    service: "Coffee Cafe Backend",
   });
 });
 
@@ -215,7 +215,7 @@ app.get("/docs", async (req, res) => {
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <title>Coffee Cafe's Cafe – API Docs</title>
+  <title>Coffee Cafe – API Docs</title>
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
     :root{--brown:#5c3d2e;--amber:#d4873a;--cream:#fdf6ec;--light:#fff9f2;--border:#e8d5be;--muted:#9e7b5a}
@@ -324,7 +324,7 @@ app.get("/docs", async (req, res) => {
     <div class="card-body">
       <div>
         <div class="label">Response 200</div>
-        <pre>{ "status": "ok", "database": "connected", "service": "Coffee Cafe's Cafe Backend" }</pre>
+        <pre>{ "status": "ok", "database": "connected", "service": "Coffee Cafe Backend" }</pre>
       </div>
       <div>
         <button class="try-btn" onclick="tryIt(this, '/health', 'GET')">▶ Try it</button>
@@ -369,6 +369,6 @@ app.get("/docs", async (req, res) => {
 // ─── Start ─────────────────────────────────────────────────────────────────────
 connectWithRetry().then(() => {
   app.listen(PORT, () => {
-    console.log(`🍵 Coffee Cafe's Cafe backend running on http://localhost:${PORT}`);
+    console.log(`🍵 Coffee Cafe backend running on http://localhost:${PORT}`);
   });
 });

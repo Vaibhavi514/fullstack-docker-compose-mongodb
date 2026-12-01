@@ -1,7 +1,7 @@
 {
   "name": "coffee-cafe-backend",
   "version": "1.0.0",
-  "description": "Backend for Coffee Cafe's Cafe",
+  "description": "Backend for Coffee Cafe",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
